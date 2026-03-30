@@ -1,9 +1,12 @@
 # ============================================================
 # YouTube Factory — Configuration
 # ============================================================
-# Set your API keys here or via environment variables
+# Set your API keys in a .env file (copy .env.example → .env)
 
 import os
+from dotenv import load_dotenv
+
+load_dotenv()
 
 # ---- API KEYS ----
 # OpenAI (for script generation + DALL-E thumbnails/images)
