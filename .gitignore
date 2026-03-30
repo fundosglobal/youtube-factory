@@ -1,0 +1,14 @@
+# Dependencies
+.venv/
+__pycache__/
+*.pyc
+
+# Output (generated videos, audio, images)
+output/
+
+# Sensitive files
+.env
+
+# OS files
+Thumbs.db
+.DS_Store
