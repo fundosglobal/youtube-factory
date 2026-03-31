@@ -1,0 +1,17 @@
+2026-03-31 21:13:21,994 - __main__ - INFO - Starting YouTube Factory for object: pencil
+2026-03-31 21:13:22,100 - __main__ - INFO - Starting Phase 1: Content Generation
+2026-03-31 21:13:22,100 - __main__ - INFO - Starting Researching manufacturing process
+2026-03-31 21:13:34,342 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2026-03-31 21:13:34,357 - __main__ - INFO - Completed Researching manufacturing process in 12.3s
+2026-03-31 21:13:34,359 - __main__ - INFO - Starting Writing video script
+2026-03-31 21:14:02,600 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2026-03-31 21:14:02,608 - __main__ - INFO - Completed Writing video script in 28.2s
+2026-03-31 21:14:02,609 - __main__ - INFO - Starting Generating video prompts
+2026-03-31 21:14:11,729 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2026-03-31 21:14:11,729 - __main__ - INFO - Completed Generating video prompts in 9.1s
+2026-03-31 21:14:11,729 - __main__ - INFO - Starting Creating thumbnail prompts
+2026-03-31 21:14:16,424 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2026-03-31 21:14:16,431 - __main__ - INFO - Completed Creating thumbnail prompts in 4.7s
+2026-03-31 21:14:16,431 - __main__ - INFO - Starting Generating SEO metadata
+2026-03-31 21:14:25,776 - httpx - INFO - HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+2026-03-31 21:14:25,776 - __main__ - INFO - Completed Generating SEO metadata in 9.3s

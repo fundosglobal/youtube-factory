@@ -13,6 +13,7 @@ Usage:
 
 import argparse
 import json
+import logging
 import os
 import sys
 import time
@@ -28,6 +29,21 @@ from visuals import generate_visuals
 from thumbnail_gen import generate_thumbnail
 from editor import assemble_final_video
 
+# Global cache for LLM responses (for development/testing)
+LLM_CACHE = {}
+ENABLE_CACHE = os.environ.get("ENABLE_LLM_CACHE", "false").lower() == "true"
+
+# Setup logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    handlers=[
+        logging.FileHandler("youtube_factory.log"),
+        logging.StreamHandler()
+    ]
+)
+logger = logging.getLogger(__name__)
+
 
 def create_client():
     """Create OpenAI client."""
@@ -38,41 +54,66 @@ def create_client():
     return OpenAI(api_key=api_key)
 
 
-def call_llm(client, prompt, step_name):
-    """Call the LLM and parse JSON response."""
+def call_llm(client, prompt, step_name, max_retries=3):
+    """Call the LLM and parse JSON response with retry logic and caching."""
+    cache_key = f"{step_name}:{hash(prompt)}"
+    
+    # Check cache first
+    if ENABLE_CACHE and cache_key in LLM_CACHE:
+        logger.info(f"Using cached response for {step_name}")
+        return LLM_CACHE[cache_key]
+    
     print(f"  ⏳ {step_name}...")
+    logger.info(f"Starting {step_name}")
     start = time.time()
-
-    response = client.chat.completions.create(
-        model=config.MODEL,
-        messages=[
-            {"role": "system", "content": "You are a helpful assistant. Always respond with valid JSON only. No markdown, no code fences, no explanation — just the JSON object."},
-            {"role": "user", "content": prompt}
-        ],
-        temperature=0.7,
-        response_format={"type": "json_object"}
-    )
-
-    content = response.usage
-    elapsed = time.time() - start
-    result_text = response.choices[0].message.content
-
-    try:
-        result = json.loads(result_text)
-    except json.JSONDecodeError:
-        # Try to extract JSON from the response
-        start_idx = result_text.find("{")
-        end_idx = result_text.rfind("}") + 1
-        if start_idx != -1 and end_idx > start_idx:
-            result = json.loads(result_text[start_idx:end_idx])
-        else:
-            print(f"  [ERROR] Failed to parse JSON for {step_name}")
-            print(f"  Response: {result_text[:500]}")
-            sys.exit(1)
-
-    tokens = response.usage.total_tokens if response.usage else "?"
-    print(f"  ✅ {step_name} done ({elapsed:.1f}s, {tokens} tokens)")
-    return result
+    
+    for attempt in range(max_retries):
+        try:
+            response = client.chat.completions.create(
+                model=config.MODEL,
+                messages=[
+                    {"role": "system", "content": "You are a helpful assistant. Always respond with valid JSON only. No markdown, no code fences, no explanation — just the JSON object."},
+                    {"role": "user", "content": prompt}
+                ],
+                temperature=0.7,
+                response_format={"type": "json_object"}
+            )
+            
+            content = response.usage
+            elapsed = time.time() - start
+            result_text = response.choices[0].message.content
+            
+            try:
+                result = json.loads(result_text)
+            except json.JSONDecodeError:
+                # Try to extract JSON from the response
+                start_idx = result_text.find("{")
+                end_idx = result_text.rfind("}") + 1
+                if start_idx != -1 and end_idx > start_idx:
+                    result = json.loads(result_text[start_idx:end_idx])
+                else:
+                    logger.error(f"Failed to parse JSON for {step_name}: {result_text[:500]}")
+                    raise ValueError(f"Invalid JSON response for {step_name}")
+            
+            tokens = response.usage.total_tokens if response.usage else "?"
+            print(f"  ✅ {step_name} done ({elapsed:.1f}s, {tokens} tokens)")
+            logger.info(f"Completed {step_name} in {elapsed:.1f}s")
+            
+            # Cache the result
+            if ENABLE_CACHE:
+                LLM_CACHE[cache_key] = result
+            
+            return result
+            
+        except Exception as e:
+            logger.warning(f"Attempt {attempt + 1} failed for {step_name}: {e}")
+            if attempt < max_retries - 1:
+                wait_time = 2 ** attempt  # Exponential backoff
+                logger.info(f"Retrying {step_name} in {wait_time}s")
+                time.sleep(wait_time)
+            else:
+                logger.error(f"All retries failed for {step_name}")
+                raise
 
 
 def step_research(client, object_name):
@@ -283,6 +324,9 @@ def format_full_output(object_name, research, script, video_prompts, thumbnails,
 
 
 def main():
+    # Validate configuration at startup
+    config.validate_config()
+    
     parser = argparse.ArgumentParser(
         description="YouTube Factory — Generate complete 'How It's Made' videos"
     )
@@ -293,15 +337,24 @@ def main():
     parser.add_argument("--script-only", action="store_true", help="Only generate script + prompts (no media generation)")
     parser.add_argument("--skip-video", action="store_true", help="Generate all assets but skip final video assembly")
     parser.add_argument("--output-json", action="store_true", help="Also save raw JSON data")
+    parser.add_argument("--enable-cache", action="store_true", help="Enable LLM response caching for development")
 
     args = parser.parse_args()
     object_name = args.object.strip()
 
+    # Enable cache if requested
+    global ENABLE_CACHE
+    ENABLE_CACHE = args.enable_cache or ENABLE_CACHE
+
+    logger.info(f"Starting YouTube Factory for object: {object_name}")
+    
     print(f"\n{'='*60}")
     print(f"  🏭 YOUTUBE FACTORY — FULL PIPELINE")
     print(f"  Object: {object_name.upper()}")
     print(f"  Style: {args.style} | Length: {args.length} min")
     print(f"  Visual mode: {args.visual_mode}")
+    if ENABLE_CACHE:
+        print(f"  Cache: ENABLED")
     if args.script_only:
         print(f"  Mode: SCRIPT ONLY (no media generation)")
     elif args.skip_video:
@@ -321,6 +374,7 @@ def main():
     # ============================================================
     # PHASE 1: CONTENT GENERATION (LLM)
     # ============================================================
+    logger.info("Starting Phase 1: Content Generation")
     print(f"[1/{total_steps}] RESEARCH")
     research = step_research(client, object_name)
 
@@ -365,6 +419,7 @@ def main():
     # ============================================================
     # PHASE 2: MEDIA GENERATION (API calls)
     # ============================================================
+    logger.info("Starting Phase 2: Media Generation")
     print(f"\n{'='*60}")
     print(f"  🎬 PHASE 2: GENERATING MEDIA ASSETS")
     print(f"{'='*60}\n")
@@ -400,6 +455,7 @@ def main():
     # ============================================================
     # PHASE 3: VIDEO ASSEMBLY (FFmpeg)
     # ============================================================
+    logger.info("Starting Phase 3: Video Assembly")
     print(f"\n{'='*60}")
     print(f"  🎬 PHASE 3: ASSEMBLING FINAL VIDEO")
     print(f"{'='*60}\n")

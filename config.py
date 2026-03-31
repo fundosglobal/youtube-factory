@@ -4,6 +4,8 @@
 # Set your API keys in a .env file (copy .env.example → .env)
 
 import os
+import shutil
+import sys
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -54,3 +56,37 @@ OUTPUT_HEIGHT = 1080
 
 # ---- OUTPUT ----
 OUTPUT_DIR = os.path.join(os.path.dirname(__file__), "output")
+
+
+def validate_config():
+    """Validate API keys and external dependencies at startup."""
+    errors = []
+    warnings = []
+
+    # Check API keys
+    if OPENAI_API_KEY == "YOUR_API_KEY_HERE":
+        errors.append("OpenAI API key not set. Set OPENAI_API_KEY in .env file.")
+    if ELEVENLABS_API_KEY == "YOUR_ELEVENLABS_KEY_HERE":
+        warnings.append("ElevenLabs API key not set. Voiceover generation will be skipped.")
+    if REPLICATE_API_TOKEN == "YOUR_REPLICATE_TOKEN_HERE":
+        warnings.append("Replicate API token not set. Video mode will fall back to images.")
+
+    # Check external dependencies
+    if not shutil.which("ffmpeg"):
+        errors.append("FFmpeg not found. Install FFmpeg and add to PATH for video assembly.")
+
+    # Report issues
+    if errors:
+        print("\n[CONFIG ERRORS]")
+        for error in errors:
+            print(f"  ❌ {error}")
+        print("\nFix these errors before running the pipeline.\n")
+        sys.exit(1)
+
+    if warnings:
+        print("\n[CONFIG WARNINGS]")
+        for warning in warnings:
+            print(f"  ⚠️  {warning}")
+        print()
+
+    return True
